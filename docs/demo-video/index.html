@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --ground: #f8f8f7;
+        --dot: #dcdcd8;
+        --ink: #1c1c1c;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+      }
+      #root {
+        width: 100%;
+        height: 100%;
+        position: relative;
+        background-color: var(--ground);
+        background-image: radial-gradient(var(--dot) 1.6px, transparent 1.6px);
+        background-size: 28px 28px;
+        font-family: system-ui, sans-serif;
+      }
+      /* board laid out in the README image's 1600x1321 space, scaled to fit 1080 tall */
+      #board {
+        position: absolute;
+        left: 336px;
+        top: 25px;
+        width: 1600px;
+        height: 1321px;
+        transform: scale(0.78);
+        transform-origin: 0 0;
+      }
+      .ph {
+        position: absolute;
+        border-radius: 22px;
+        overflow: hidden;
+        opacity: 0;
+        box-shadow: 0 6px 22px rgb(0 0 0 / 0.12);
+      }
+      .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      #cursor {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 64px;
+        height: 64px;
+        z-index: 1000;
+        filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.3));
+      }
+      #kbd {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: 999;
+        opacity: 0;
+        padding: 10px 18px;
+        border-radius: 12px;
+        background: var(--ink);
+        color: #fff;
+        font: 600 38px/1 system-ui, sans-serif;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="10.5" data-width="1920" data-height="1080">
+      <div id="board" class="clip" data-start="0" data-duration="10.5" data-track-index="0">
+        <div id="kbd">Ctrl + V</div>
+        <svg id="cursor" viewBox="0 0 24 24">
+          <path d="M4 2 L4 19 L8.5 14.8 L11.6 21.6 L14.4 20.4 L11.3 13.7 L17.5 13.4 Z" fill="#111" stroke="#fff" stroke-width="1.4" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <audio id="grab0" src="assets/grab.wav" data-start="0.85" data-duration="0.08" data-track-index="1" data-volume="0.6"></audio>
+      <audio id="drop0" src="assets/drop.wav" data-start="1.50" data-duration="0.3" data-track-index="2" data-volume="0.9"></audio>
+      <audio id="grab1" src="assets/grab.wav" data-start="1.95" data-duration="0.08" data-track-index="1" data-volume="0.6"></audio>
+      <audio id="drop1" src="assets/drop.wav" data-start="2.60" data-duration="0.3" data-track-index="2" data-volume="0.9"></audio>
+      <audio id="grab2" src="assets/grab.wav" data-start="3.05" data-duration="0.08" data-track-index="1" data-volume="0.6"></audio>
+      <audio id="drop2" src="assets/drop.wav" data-start="3.70" data-duration="0.3" data-track-index="2" data-volume="0.9"></audio>
+      <audio id="grab3" src="assets/grab.wav" data-start="4.15" data-duration="0.08" data-track-index="1" data-volume="0.6"></audio>
+      <audio id="drop3" src="assets/drop.wav" data-start="4.80" data-duration="0.3" data-track-index="2" data-volume="0.9"></audio>
+      <audio id="grab4" src="assets/grab.wav" data-start="5.25" data-duration="0.08" data-track-index="1" data-volume="0.6"></audio>
+      <audio id="drop4" src="assets/drop.wav" data-start="5.90" data-duration="0.3" data-track-index="2" data-volume="0.9"></audio>
+      <audio id="grab5" src="assets/grab.wav" data-start="6.35" data-duration="0.08" data-track-index="1" data-volume="0.6"></audio>
+      <audio id="drop5" src="assets/drop.wav" data-start="7.00" data-duration="0.3" data-track-index="2" data-volume="0.9"></audio>
+      <audio id="key" src="assets/key.wav" data-start="7.50" data-duration="0.06" data-track-index="1" data-volume="0.8"></audio>
+      <audio id="cascade" src="assets/cascade.wav" data-start="7.70" data-duration="0.92" data-track-index="2" data-volume="0.8"></audio>
+    </div>
+    <script>
+      // [name, x, y, w, h] in draw order (later = on top), traced from docs/images/board.jpg
+      const PHOTOS = [
+        ['beach', 58, 58, 243, 377],
+        ['tulips', 253, 97, 307, 343],
+        ['painting', 498, 170, 230, 217],
+        ['kintsugi', 728, 95, 260, 353],
+        ['sunflowers', 942, 105, 197, 307],
+        ['bust', 1137, 78, 310, 432],
+        ['chair', 788, 398, 312, 468],
+        ['lantern', 143, 440, 233, 405],
+        ['vases', 373, 392, 270, 478],
+        ['teapot', 588, 548, 200, 165],
+        ['amber', 1037, 512, 233, 193],
+        ['sun', 1167, 718, 316, 508],
+        ['strokes', 1270, 458, 270, 360],
+        ['plant', 58, 843, 250, 340],
+        ['fabric', 258, 895, 255, 210],
+        ['yellow', 510, 820, 295, 440],
+        ['metal', 745, 783, 275, 412],
+        ['sleeves', 965, 905, 203, 190],
+      ]
+      const DRAGGED = ['bust', 'tulips', 'sun', 'yellow', 'chair', 'lantern']
+
+      const board = document.getElementById('board')
+      const el = {}
+      PHOTOS.forEach(([name, x, y, w, h], i) => {
+        const d = document.createElement('div')
+        d.className = 'ph'
+        d.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${i + 1}`
+        d.innerHTML = `<img src="assets/${name}.jpg" alt="">`
+        board.insertBefore(d, board.firstChild)
+        el[name] = { d, x, y, w, h, z: i + 1 }
+      })
+
+      const tl = gsap.timeline({ paused: true })
+      const cur = '#cursor'
+      const EDGE = 1900 // drag-in start, past the right edge of the frame
+      tl.set(cur, { x: 1500, y: 1250 })
+
+      // drag each photo in from the right edge to its spot
+      let t = 0.5
+      DRAGGED.forEach((name) => {
+        const p = el[name]
+        const cx = p.x + p.w / 2
+        const cy = p.y + p.h / 2
+        tl.to(cur, { x: EDGE, y: cy, duration: 0.35, ease: 'power2.inOut' }, t)
+        tl.set(p.d, { opacity: 1, zIndex: 900, x: EDGE - cx, y: 0, rotation: 4, scale: 1.05 }, t + 0.35)
+        tl.to(cur, { scale: 0.85, duration: 0.08 }, t + 0.35)
+        tl.to(cur, { x: cx, y: cy, duration: 0.6, ease: 'power3.inOut' }, t + 0.4)
+        tl.to(p.d, { x: 0, y: 0, rotation: 0, duration: 0.6, ease: 'power3.inOut' }, t + 0.4)
+        tl.to(p.d, { scale: 1, duration: 0.2, ease: 'back.out(2)' }, t + 1.0)
+        tl.set(p.d, { zIndex: p.z }, t + 1.0)
+        tl.to(cur, { scale: 1, duration: 0.1 }, t + 1.0)
+        t += 1.1
+      })
+
+      // paste the rest in one go
+      tl.to(cur, { x: 1280, y: 1200, duration: 0.4, ease: 'power2.inOut' }, t)
+      tl.fromTo('#kbd', { x: 1330, y: 1250, opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.2 }, t + 0.4)
+      tl.to('#kbd', { opacity: 0, duration: 0.25 }, t + 2.4)
+      const rest = PHOTOS.map(([n]) => n).filter((n) => !DRAGGED.includes(n))
+      rest.forEach((name, i) => {
+        tl.fromTo(el[name].d, { opacity: 0, scale: 0.85, y: -24 }, { opacity: 1, scale: 1, y: 0, duration: 0.4, ease: 'back.out(1.6)' }, t + 0.6 + i * 0.07)
+      })
+
+      // cursor leaves, the board holds
+      tl.to(cur, { x: 1750, y: 1400, duration: 0.6, ease: 'power2.in' }, t + 1.8)
+      tl.set({}, {}, 10.5)
+
+      window.__timelines = window.__timelines || {}
+      window.__timelines['main'] = tl
+      tl.seek(0)
+    </script>
+  </body>
+</html>

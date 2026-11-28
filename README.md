@@ -9,7 +9,9 @@ No account: the board lives in your browser, can be saved as a file on your disk
 
 [**Try it live**](https://lino-nine.vercel.app) · [Code map](MAP.md) · [API health](https://lino-api-seven.vercel.app/health)
 
-<img src="docs/images/board.jpg" alt="A Lino board: eighteen photos arranged in the Mosaic layout" width="760" />
+<img src="docs/images/demo.gif" alt="A cursor drags photos onto a Lino board and pastes the rest, ending in the Mosaic layout" width="760" />
+
+<sub>[Watch with sound](docs/images/demo.mp4)</sub>
 
 </div>
 
