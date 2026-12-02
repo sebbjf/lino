@@ -37,7 +37,14 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- crawler/no-JS fallback; React replaces it on mount -->
+      <main>
+        <h1>Lino: your references, on one board</h1>
+        <p>Lino is a free moodboard. Pin images, links, notes and colors on a board and Lino pulls a palette and fonts out of them, then exports CSS variables or a Tailwind v4 theme. No account needed: the board lives in your browser and works offline once installed.</p>
+        <p><a href="/board/">Start a board</a> · <a href="/docs/">Docs</a> · <a href="/privacy/">Privacy</a></p>
+      </main>
+    </div>
     <script type="module" src="/src/landing.tsx"></script>
   </body>
 </html>
