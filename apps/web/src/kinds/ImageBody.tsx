@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { CropOverlay } from '../components/CropOverlay.tsx'
 import { cropStyle } from '../board/crop.ts'
-import { useImageSrc } from '../data/images.ts'
+import { useImage } from '../data/images.ts'
 import type { BoardElement } from '../board/store.ts'
 import { DEFAULT_DUO, rgb, surface } from '../board/style.ts'
 import type { CropState } from './useCrop.ts'
@@ -26,7 +27,8 @@ function DuotoneFilter({ id, duo }: { id: string; duo: [string, string] }) {
 }
 
 export function ImageBody({ el, zoom, crop }: { el: Image; zoom: number; crop: CropState }) {
-  const picture = useImageSrc(el.src)
+  const { url: picture, failed: missing } = useImage(el.src)
+  const [failed, setFailed] = useState<string>()
   const { session, cropping } = crop
   return (
     <>
@@ -35,7 +37,7 @@ export function ImageBody({ el, zoom, crop }: { el: Image; zoom: number; crop: C
         <CropOverlay src={picture} box={el} from={session.from} draft={session.draft} zoom={zoom} flipX={el.flipX} flipY={el.flipY} onChange={crop.setDraft} />
       ) : (
         <div
-          className="relative size-full overflow-hidden rounded-2xl shadow-soft"
+          className={`relative size-full overflow-hidden rounded-2xl shadow-soft ${picture ? '' : 'bg-muted'}`}
           style={{ ...surface(el), transform: el.flipX || el.flipY ? `scale(${el.flipX ? -1 : 1}, ${el.flipY ? -1 : 1})` : undefined }}
         >
           <img
@@ -45,9 +47,13 @@ export function ImageBody({ el, zoom, crop }: { el: Image; zoom: number; crop: C
             decoding="async"
             loading="lazy"
             draggable={false}
+            onError={() => setFailed(el.src)}
             className="pointer-events-none size-full object-cover"
             style={{ ...(el.crop && cropStyle(el.crop)), filter: el.filter === 'mono' ? 'grayscale(1)' : el.filter === 'duotone' ? `url(#duo-${el.id})` : undefined }}
           />
+          {(missing || failed === el.src) && (
+            <span className="absolute inset-0 flex items-center justify-center bg-muted p-2 text-center text-xs text-muted-foreground">Image unavailable</span>
+          )}
         </div>
       )}
     </>

@@ -1,11 +1,20 @@
 import { Alert02Icon, Link01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { copyText } from '../data/copy.ts'
 import { useImageSrc } from '../data/images.ts'
 import type { BoardElement } from '../board/store.ts'
 import { surface } from '../board/style.ts'
 import { CARD_PAD, LINK_DOT, LINK_DOT_GAP } from './look.ts'
 
 type Link = Extract<BoardElement, { type: 'link' }>
+
+/** A press on a copy button must not drag the card, and its keys (Enter, Delete…) must not reach the card's shortcuts. Not a Tab stop: a card can have a dozen, and the palette panel copies by keyboard. */
+const copyProps = (text: string, what = text) => ({
+  tabIndex: -1,
+  onPointerDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+  onKeyDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+  onClick: () => void copyText(text, what),
+})
 
 export function LinkBody({ el }: { el: Link }) {
   const cover = useImageSrc(el.image)
@@ -46,16 +55,31 @@ export function LinkBody({ el }: { el: Link }) {
 
         {el.status === 'ok' && (
           <>
-            <p className="line-clamp-2 text-lg leading-snug font-semibold tracking-tight">{el.title ?? host}</p>
+            <p className="line-clamp-2 break-words text-lg leading-snug font-semibold tracking-tight">{el.title ?? host}</p>
             {(el.fonts.length > 0 || el.colors.length > 0) && (
               <div className="flex flex-wrap items-center" style={{ gap: LINK_DOT_GAP }}>
                 {el.colors.map((hex) => (
-                  <span key={hex} title={hex} className="rounded-full border" style={{ background: hex, width: LINK_DOT, height: LINK_DOT }} />
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`Copy ${hex}`}
+                    title={`Copy ${hex}`}
+                    className="cursor-pointer rounded-full border"
+                    style={{ background: hex, width: LINK_DOT, height: LINK_DOT }}
+                    {...copyProps(hex)}
+                  />
                 ))}
                 {el.fonts.map((f) => (
-                  <span key={f} title="Read from the page's CSS; may be incomplete" className="rounded-full bg-muted px-2 py-0.5 text-xs">
+                  <button
+                    key={f}
+                    type="button"
+                    aria-label={`Copy font name ${f}`}
+                    title="Copy. Read from the page's CSS; may be incomplete"
+                    className="cursor-pointer rounded-full bg-muted px-2 py-0.5 text-xs"
+                    {...copyProps(f, 'Font name')}
+                  >
                     {f}
-                  </span>
+                  </button>
                 ))}
               </div>
             )}

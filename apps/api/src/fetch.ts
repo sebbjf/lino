@@ -78,7 +78,7 @@ export function checkUrl(raw: string | URL): URL {
 }
 
 export type Fetched = { url: URL; type: string; body: Buffer }
-export type FetchOpts = { maxBytes: number; accept: string; signal: AbortSignal }
+export type FetchOpts = { maxBytes: number; accept: string; signal: AbortSignal; truncate?: boolean }
 export type Fetcher = (url: URL, opts: FetchOpts) => Promise<Fetched>
 
 const MAX_REDIRECTS = 3
@@ -98,7 +98,7 @@ export async function safeFetch(start: URL, opts: FetchOpts): Promise<Fetched> {
   }
 }
 
-function request(url: URL, { maxBytes, accept, signal }: FetchOpts) {
+function request(url: URL, { maxBytes, accept, signal, truncate }: FetchOpts) {
   return new Promise<{ status: number; location?: string; type: string; body: Buffer }>((resolve, reject) => {
     const req = (url.protocol === 'https:' ? https : http).get(
       url,
@@ -110,18 +110,26 @@ function request(url: URL, { maxBytes, accept, signal }: FetchOpts) {
           res.resume()
           return resolve({ status, location: res.headers.location, type, body: Buffer.alloc(0) })
         }
-        if (Number(res.headers['content-length']) > maxBytes) {
+        const canTruncate = truncate && status >= 200 && status < 300 && /html/i.test(type)
+        if (!canTruncate && Number(res.headers['content-length']) > maxBytes) {
           res.destroy()
           return reject(new Error('The response is too large.'))
         }
         const chunks: Buffer[] = []
         let size = 0
         res.on('data', (c: Buffer) => {
-          size += c.length
-          if (size > maxBytes) {
+          const remaining = maxBytes - size
+          if (c.length > remaining && !canTruncate) {
             res.destroy()
             reject(new Error('The response is too large.'))
-          } else chunks.push(c)
+            return
+          }
+          chunks.push(c.subarray(0, remaining))
+          size += Math.min(c.length, remaining)
+          if (canTruncate && size === maxBytes) {
+            resolve({ status, type, body: Buffer.concat(chunks, size) })
+            res.destroy()
+          }
         })
         res.on('end', () => resolve({ status, type, body: Buffer.concat(chunks) }))
         res.on('error', reject)

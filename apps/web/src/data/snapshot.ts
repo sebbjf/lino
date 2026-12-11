@@ -112,8 +112,9 @@ export function captureSnapshot(): Snapshot {
 }
 
 // Saving the board you are leaving is the local adapter's job; it registers itself here (storage.ts imports this module, not the reverse).
-let leave: () => Promise<unknown> = async () => {}
-export const onLeaveBoard = (fn: () => Promise<unknown>) => void (leave = fn)
+type CommitOpen = (apply: () => string) => Promise<string | undefined>
+let leave: CommitOpen = async (apply) => apply()
+export const onLeaveBoard = (fn: CommitOpen) => void (leave = fn)
 
 /**
  * Puts a snapshot on screen. With no `view` it fits the content to the window.
@@ -121,12 +122,12 @@ export const onLeaveBoard = (fn: () => Promise<unknown>) => void (leave = fn)
  * - `new`: as another board (`id` given: that board, already in the index; none: a fresh one, after saving the current), with a clean history.
  * - `readonly`: the shared view, with a clean history.
  */
-export async function openSnapshot(opened: Snapshot, mode: 'replace' | 'new' | 'readonly', opts: { view?: View; id?: string } = {}) {
+export async function openSnapshot(opened: Snapshot, mode: 'replace' | 'new' | 'readonly', opts: { view?: View; id?: string; canReplace?: () => boolean; commit?: CommitOpen } = {}) {
   // a board you can edit keeps its pictures in the image store; if that is unavailable they stay inline and still show
   const snap = mode === 'readonly' ? opened : await externalize(opened).catch(() => opened)
   const { elements, colorMeta, board } = snap
   const view = opts.view ?? (elements.length ? fitView(elements, innerWidth, innerHeight) : { x: 0, y: 0, zoom: 1 })
-  if (mode === 'replace') {
+  if (mode === 'replace' && (opts.canReplace?.() ?? true)) {
     const { boardId } = useBoard.getState()
     useBoard.getState().replaceBoard(elements, colorMeta, board)
     useBoard.getState().setView(view)
@@ -134,12 +135,15 @@ export async function openSnapshot(opened: Snapshot, mode: 'replace' | 'new' | '
   }
   const clean = { elements, view, colorMeta, board, selectedIds: [], past: [], future: [], guides: [] }
   if (mode === 'readonly') return useBoard.setState({ ...clean, readOnly: true })
-  let id = opts.id
-  if (!id) {
-    await leave()
-    id = crypto.randomUUID()
-    useBoard.setState((s) => ({ boards: [...s.boards, { id: id!, name: `Board ${s.boards.length + 1}` }] }))
+  const apply = () => {
+    const id = opts.id ?? crypto.randomUUID()
+    useBoard.setState((s) => ({
+      ...clean,
+      boardId: id,
+      ...(!opts.id && { boards: [...s.boards, { id, name: `Board ${s.boards.length + 1}` }] }),
+    }))
+    return id
   }
-  useBoard.setState({ ...clean, boardId: id })
-  return id
+  if (!opts.id) return leave(apply)
+  return opts.commit ? opts.commit(apply) : apply()
 }

@@ -178,7 +178,7 @@ function AddMenu() {
 
 // the selection bar's buttons, in sections separated by dividers; each shows while its command applies
 const SELECTION_SECTIONS = [
-  ['duplicate', 'forward', 'backward', 'frame-selection', 'group', 'ungroup', 'swatches'],
+  ['edit', 'duplicate', 'forward', 'backward', 'frame-selection', 'group', 'ungroup', 'swatches'],
   commands.filter((c) => /^(align|distribute)-/.test(c.id)).map((c) => c.id),
   ['delete'],
 ]

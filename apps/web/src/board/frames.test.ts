@@ -45,3 +45,11 @@ test('movingSet: frames carry contents; locked elements and groups holding one s
   expect(movingSet(['f'], els.map((e) => (e.id === 'f' ? { ...e, locked: true } : e)))).toEqual([])
   expect(movingSet(['g1', 'g2'], els)).toEqual([])
 })
+
+test('movingSet carries a group across the frame edge unless a member is locked', () => {
+  const frame = { ...b('f', 0, 0, 100, 100), type: 'frame' }
+  const inside = { ...b('inside', 10, 10), type: 'note', groupId: 'g' }
+  const outside = { ...b('outside', 120, 10), type: 'note', groupId: 'g' }
+  expect(movingSet(['f'], [frame, inside, outside])).toEqual([frame, inside, outside])
+  expect(movingSet(['f'], [frame, inside, { ...outside, locked: true }])).toEqual([frame])
+})

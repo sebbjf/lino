@@ -1,9 +1,9 @@
 import { create } from 'zustand'
 import { useBoard } from '../board/store.ts'
-import { boardFileBody, boardFileName, exportBoardFile, importBoardFile } from './boardFile.ts'
+import { boardFileBody, boardFileName, exportBoardFile, importBoardFile, readBoardFile } from './boardFile.ts'
 import { pickDiskFile, pickDiskTarget, requestWrite, writeDiskFile } from './diskFile.ts'
 import { canUseFiles, contentChanged, saveDecision, type DiskHandle, type FileLink } from './fileLink.ts'
-import { captureSnapshot } from './snapshot.ts'
+import { captureSnapshot, openSnapshot } from './snapshot.ts'
 import { setFileLink, switchBoard } from './storage.ts'
 
 export const supportsDiskFiles = typeof window !== 'undefined' && canUseFiles(window)
@@ -41,6 +41,25 @@ async function runFileAction(action: () => Promise<void>, failure: string, wait 
   }
 }
 
+/** Opens a file whose board is already here. A file edited elsewhere is loaded as one undo step, but never over unsaved changes. */
+async function openLinked(id: string, handle: DiskHandle) {
+  await switchBoard(id)
+  const { boardId, fileLinks, notify } = useBoard.getState()
+  const link = fileLinks[id]
+  if (boardId !== id || !link) return // the switch failed and said so
+  const file = await handle.getFile()
+  if (file.lastModified === link.lastModified) return
+  const keepMine = () => notify('This file changed on disk, but the board has unsaved changes. Save to choose which version to keep.')
+  if (link.dirty) return keepMine()
+  const { skipped: _, ...snap } = await readBoardFile(file)
+  // edited, or switched away from, while the file was being read
+  const untouched = () => useBoard.getState().boardId === id && !useBoard.getState().fileLinks[id]?.dirty
+  if (!untouched()) return keepMine()
+  await openSnapshot(snap, 'replace')
+  await setFileLink(id, { handle, lastModified: file.lastModified, dirty: false })
+  notify('Loaded the newer version from disk. Undo brings back the previous one.')
+}
+
 export function openBoardFromDisk(launched?: DiskHandle) {
   return runFileAction(async () => {
     const handle = launched ?? await pickDiskFile()
@@ -48,8 +67,7 @@ export function openBoardFromDisk(launched?: DiskHandle) {
     for (const { id } of boards) {
       const link = fileLinks[id]
       if (link && await handle.isSameEntry(link.handle)) {
-        await switchBoard(id)
-        return
+        return openLinked(id, handle)
       }
     }
     const file = await handle.getFile()

@@ -1,4 +1,4 @@
-import { FileExportIcon, FileImportIcon, Folder01Icon, Image02Icon } from '@hugeicons/core-free-icons'
+import { Copy01Icon, FileExportIcon, FileImportIcon, Folder01Icon, Image02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { command, runCommand } from '../board/commands.ts'
 import { supportsDiskFiles } from '../data/boardDisk.ts'
-import { downloadPng } from '../data/png.ts'
+import { supportsPngClipboard } from '../data/png.ts'
 import { useBoard } from '../board/store.ts'
 
 function Item({ icon, label, hint, onClick, disabled }: { icon: IconSvgElement; label: string; hint: string; onClick: () => void; disabled?: boolean }) {
@@ -23,6 +23,7 @@ function Item({ icon, label, hint, onClick, disabled }: { icon: IconSvgElement; 
 
 /** Board file in and out: a .lino.json that round-trips everything, and a PNG to look at. */
 export function FileMenu() {
+  const hasSelection = useBoard((s) => s.selectedIds.length > 0)
   const empty = useBoard((s) => s.elements.length === 0)
   const readOnly = useBoard((s) => s.readOnly)
   const [open, setOpen] = useState(false)
@@ -31,9 +32,11 @@ export function FileMenu() {
     setOpen(false)
     fn()
   }
-  const fileItem = (id: string, icon: IconSvgElement, hint: string, disabled?: boolean) => (
-    <Item icon={icon} label={command(id).label} hint={hint} disabled={disabled} onClick={run(() => runCommand(id))} />
-  )
+  const fileItem = (id: string, icon: IconSvgElement, hint: string, disabled?: boolean) => {
+    const { label, selectionLabel } = command(id)
+    return <Item icon={icon} label={(hasSelection && selectionLabel) || label} hint={hint} disabled={disabled} onClick={run(() => runCommand(id))} />
+  }
+  const pngHint = hasSelection ? 'An image of the selection' : 'An image of the whole board'
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -56,7 +59,8 @@ export function FileMenu() {
             {!readOnly && fileItem('import', FileImportIcon, 'Open a .lino.json file')}
           </>
         )}
-        <Item icon={Image02Icon} label="Download PNG" hint="An image of the whole board" disabled={empty} onClick={run(downloadPng)} />
+        {fileItem('png', Image02Icon, pngHint, empty)}
+        {supportsPngClipboard() && fileItem('copy-png', Copy01Icon, pngHint, empty)}
       </PopoverContent>
     </Popover>
   )

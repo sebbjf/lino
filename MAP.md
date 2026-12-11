@@ -62,6 +62,7 @@ Layout of `apps/web/src/` (tests sit next to the code they test):
 | File | What it does |
 | --- | --- |
 | `src/main.tsx` | Board entry. With `?s=<id>` opens that shared board read-only; otherwise loads the saved board and starts autosave. Registers the service worker and receives launched `.lino.json` files. Renders `App`. |
+| `src/boardStartup.ts` | Startup helpers: bookmarklet link, shared-board failure message, service worker update check. |
 | `src/App.tsx` | Board shell: canvas, toolbar, palette panel, empty state, read-only banner, notices. Runs window-level paste and keys as `pasteAction` / `boardKey` decide. |
 | `src/components/Canvas.tsx` | The infinite canvas. Wheel pan, Ctrl+wheel zoom, background drag, file/link drop. Renders every `ElementView`. |
 | `src/board/frames.ts` | Pure logic: `frameContents` (geometric membership), `frameAround`, `expandGroups`, `layoutInFrame`. |
@@ -87,6 +88,7 @@ Layout of `apps/web/src/` (tests sit next to the code they test):
 | `src/components/FileMenu.tsx` | Toolbar folder popover: Open / Save / Save as (Chrome, Edge) or export / import, download PNG. |
 | `src/data/png.ts` | `boardPng()` draws all elements to a canvas (theme colors, fonts, rotation); `downloadPng()`; `wrapText()`. |
 | `src/data/share.ts` | `shareBoard()` (POST snapshot, returns link), `loadShared(id)` (read-only, fitted view). |
+| `src/data/copy.ts` | `copyText()`: clipboard write with a notice. |
 | `src/components/ShareButton.tsx` | Toolbar Share popover: confirm, create link, copy. |
 | `src/board/link.ts` | `asUrl`, `addLink`: calls `GET /read`, samples the cover's colors, adds a link card. |
 | `src/landing.tsx` | Marketing landing page: header, hero and page order. |
@@ -121,9 +123,5 @@ Layout of `apps/web/src/` (tests sit next to the code they test):
 | --- | --- |
 | `README.md` | Overview, how to run, deploy steps, shortcuts. |
 | `docs/adr/` | Architecture decisions (0001: Vercel + Neon deploy). |
-| `CLAUDE.md`, `docs/agents/` | Instructions for coding agents (issue tracker, labels, domain docs). |
-| `.scratch/<feature>/` | Local markdown issues. |
-| `.claude/launch.json` | Dev server configs (`web`, `api`). |
-| `.agents/`, `.claude/skills/`, `skills-lock.json` | Installed agent skills. |
 | `pnpm-workspace.yaml` | Workspace: `apps/*`. |
 | `docker-compose.yml` | Local Postgres for the API. |

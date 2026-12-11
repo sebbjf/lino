@@ -48,6 +48,48 @@ test('dominantColors: most common first, skips transparent and near duplicates',
   expect(dominantColors(data, 3)).toEqual(['#c81e1e', '#1414c8'])
 })
 
+function pixels(...groups: [hex: number, count: number, alpha?: number][]) {
+  return new Uint8ClampedArray(groups.flatMap(([hex, count, alpha = 255]) =>
+    Array.from({ length: count }, () => [hex >> 16, (hex >> 8) & 255, hex & 255, alpha]).flat(),
+  ))
+}
+
+test('dominantColors keeps a meaningful accent in a neutral palette', () => {
+  const data = pixels([0x222222, 50], [0x777777, 40], [0xcccccc, 30], [0xe62f45, 10])
+  expect(dominantColors(data, 3)).toEqual(['#222222', '#777777', '#e62f45'])
+})
+
+test('dominantColors counts every shade of an accent, none of which covers much alone', () => {
+  const data = pixels([0x222222, 50], [0x777777, 40], [0xcccccc, 30], [0xe62f45, 3], [0xd02a3c, 3], [0xb02030, 3])
+  expect(dominantColors(data, 3)).toEqual(['#222222', '#777777', '#e62f45'])
+})
+
+test('dominantColors merges perceptually similar blues and breaks coverage ties by first appearance', () => {
+  const data = pixels([0x3000ff, 8], [0x0000ff, 8], [0xff0000, 8])
+  expect(dominantColors(data, 3)).toEqual(['#3000ff', '#ff0000'])
+})
+
+test('dominantColors returns no colours for a fully transparent image', () => {
+  expect(dominantColors(pixels([0xff0000, 10, 0], [0x0000ff, 10, 0]), 3)).toEqual([])
+})
+
+test('dominantColors weights coverage and bucket averages by alpha', () => {
+  const data = pixels([0x208000, 4], [0x2f8000, 4, 64], [0x0000ff, 8, 128], [0xff0000, 30, 1])
+  expect(dominantColors(data, 2)).toEqual(['#238000', '#0000ff'])
+})
+
+test('dominantColors keeps distinct greys in coverage order', () => {
+  const data = pixels([0xcccccc, 30], [0x222222, 50], [0x777777, 40])
+  expect(dominantColors(data, 3)).toEqual(['#222222', '#777777', '#cccccc'])
+})
+
+test('dominantColors does not promote negligible coloured noise', () => {
+  const data = pixels([0x222222, 50], [0x777777, 40], [0xcccccc, 30], [0xe62f45, 5])
+  expect(dominantColors(data, 3)).toEqual(['#222222', '#777777', '#cccccc'])
+  const tiny = pixels([0x222222, 5], [0x777777, 4], [0xcccccc, 3], [0xe62f45, 1])
+  expect(dominantColors(tiny, 3)).toEqual(['#222222', '#777777', '#cccccc'])
+})
+
 test('harmonies rotate the hue and keep saturation and lightness', () => {
   const [comp, ana, tri] = harmonies('#ff0000')
   expect(comp.colors).toEqual(['#00ffff'])

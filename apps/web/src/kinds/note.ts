@@ -1,5 +1,5 @@
 import { FAMILY, NOTE_ALIGNS, NOTE_FONTS, NOTE_SIZES } from '../board/style.ts'
-import { isHexStr, isStr, MAX_TEXT, oneOf } from './check.ts'
+import { isHexStr, isStr, oneOf } from './check.ts'
 import type { Kind } from './types.ts'
 
 export const note: Kind<'note'> = {
@@ -7,12 +7,11 @@ export const note: Kind<'note'> = {
   styleKeys: ['bg', 'color', 'size', 'font', 'family', 'align', 'bold', 'italic', 'heading'],
   colors: () => [],
   parse(e, box) {
-    // longer text is cut, not dropped: the share API refuses it and a whole note is worth more than its tail
     if (typeof e.text !== 'string') return null
     return {
       ...box,
       type: 'note',
-      text: e.text.slice(0, MAX_TEXT),
+      text: e.text,
       ...(isHexStr(e.bg) && { bg: e.bg }),
       ...(isHexStr(e.color) && { color: e.color }),
       ...(oneOf(NOTE_SIZES, e.size) && { size: e.size }),

@@ -1,5 +1,8 @@
 import type { Crop } from '../board/crop.ts'
+import { frameContents } from '../board/frames.ts'
 import { boundsOf } from '../board/geometry.ts'
+import { slug } from '../palette/export.ts'
+import { download } from './boardFile.ts'
 import { resolveImage } from './images.ts'
 import { useBoard, type BoardElement } from '../board/store.ts'
 import { CARD_PAD, LINK_DOT, LINK_DOT_CENTER_FROM_BOTTOM, LINK_DOT_GAP, LINK_TEXT_MAX_H, PIN, TAPE, isBare, noteInk } from '../kinds/look.ts'
@@ -7,6 +10,7 @@ import { FAMILY, RADIUS, noteText, filterPixels, loadFamily, textOn, type BoardS
 
 const PAD = 48
 const MAX_SIDE = 8000 // browsers refuse much larger canvases
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
 /** Greedy word wrap; `measure` returns a string's width. */
 export function wrapText(text: string, maxWidth: number, measure: (s: string) => number): string[] {
@@ -15,10 +19,21 @@ export function wrapText(text: string, maxWidth: number, measure: (s: string) =>
     let line = ''
     for (const word of para.split(/\s+/).filter(Boolean)) {
       const next = line ? `${line} ${word}` : word
-      if (line && measure(next) > maxWidth) {
-        lines.push(line)
-        line = word
-      } else line = next
+      if (measure(next) <= maxWidth) {
+        line = next
+        continue
+      }
+      if (line) lines.push(line)
+      line = word
+      if (measure(word) <= maxWidth) continue
+      line = ''
+      for (const { segment } of graphemes.segment(word)) {
+        if (line && measure(line + segment) > maxWidth) {
+          lines.push(line)
+          line = ''
+        }
+        line += segment
+      }
     }
     lines.push(line)
   }
@@ -228,7 +243,7 @@ function drawCard(p: Paint, el: BoardElement, radius: number, img: HTMLImageElem
   drawDeco(ctx, el.deco, el.w)
 }
 
-/** Renders the whole board (not just the viewport) to a PNG with the current theme. Selection and handles are left out. */
+/** Renders the supplied board elements to a PNG with the current theme. Selection and handles are left out. */
 export async function boardPng(elements: BoardElement[], scale = 2, board: BoardStyle = {}): Promise<Blob> {
   const css = getComputedStyle(document.documentElement)
   const v = (name: string) => css.getPropertyValue(name).trim()
@@ -271,17 +286,48 @@ export async function boardPng(elements: BoardElement[], scale = 2, board: Board
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create the image.'))), 'image/png'))
 }
 
+export function pngElements(elements: BoardElement[], selectedIds: string[]) {
+  if (!selectedIds.length) return elements
+  const included = new Set(selectedIds)
+  for (const el of elements) {
+    if (el.type === 'frame' && selectedIds.includes(el.id)) {
+      for (const child of frameContents(el, elements)) included.add(child.id)
+    }
+  }
+  return elements.filter((el) => included.has(el.id))
+}
+
+export function pngFileName({ boardId, boards, readOnly }: Pick<ReturnType<typeof useBoard.getState>, 'boardId' | 'boards' | 'readOnly'>) {
+  const name = readOnly ? 'Shared board' : boards.find((b) => b.id === boardId)?.name
+  return slug(name ?? '', 'lino-board') + '.png'
+}
+
+export function supportsPngClipboard() {
+  return typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function' &&
+    (ClipboardItem.supports?.('image/png') ?? true)
+}
+
 export async function downloadPng() {
-  const { elements, board, notify } = useBoard.getState()
+  const state = useBoard.getState()
+  const elements = pngElements(state.elements, state.selectedIds)
   if (!elements.length) return
   try {
-    const url = URL.createObjectURL(await boardPng(elements, 2, board))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'lino-board.png'
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    download(await boardPng(elements, 2, state.board), pngFileName(state))
   } catch (e) {
-    notify((e as Error).message)
+    state.notify((e as Error).message)
+  }
+}
+
+export async function copyPng() {
+  const { elements, selectedIds, board, notify } = useBoard.getState()
+  const target = pngElements(elements, selectedIds)
+  if (!target.length) return
+  try {
+    // Safari needs the write to start during the gesture, while the PNG renders.
+    const png = boardPng(target, 2, board)
+    await Promise.all([png, navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])])
+    notify('PNG copied.')
+  } catch {
+    notify('Could not copy to the clipboard.')
   }
 }

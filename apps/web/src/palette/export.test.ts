@@ -79,3 +79,18 @@ test('tone names never clash with a colour of the same name, and alpha colours s
   expect(css).toContain('--color-see-through: #ff000080;')
   expect(css).not.toContain('see-through-50')
 })
+
+test('exportTheme reserves generated names in every format', () => {
+  const colors = [
+    { hex: '#112233', name: 'Blue', pinned: false },
+    { hex: '#445566', name: 'Blue', pinned: false },
+    { hex: '#778899', name: 'Blue 2', pinned: false },
+  ]
+  const names = ['blue', 'blue-2', 'blue-2-2']
+  for (const format of ['css', 'tailwind'] as const) {
+    expect([...exportTheme(format, colors, []).matchAll(/--color-([\w-]+):/g)].map((m) => m[1])).toEqual(names)
+  }
+  expect(Object.entries(JSON.parse(exportTheme('tokens', colors, [])).color)).toEqual(
+    colors.map((c, i) => [names[i], { $type: 'color', $value: c.hex }]),
+  )
+})

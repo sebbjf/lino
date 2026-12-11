@@ -1,6 +1,6 @@
 import { StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { bookmarklet } from './board/link.ts'
+import { setBookmarkletHref } from './boardStartup.ts'
 import './index.css'
 
 // Small static pages (privacy, docs, 404). The page picks its content from <div id="root" data-page="…">.
@@ -64,7 +64,7 @@ function Privacy() {
           <strong>Pasting a link.</strong> The address is sent to Lino's server, which fetches that public page to read its title, cover image, colors and fonts. The result goes back to your board; the server does not keep it.
         </li>
         <li>
-          <strong>Sharing a board.</strong> Only when you press <em>Create link</em>. A fixed copy of the board, images included, is uploaded with no account or name attached. Anyone with the link can view it, and it is deleted after 90 days. It cannot be removed earlier, so do not share anything you want to keep private.
+          <strong>Sharing a board.</strong> Only when you press <em>Create link</em>. A fixed copy of the board, images included, is uploaded with no account or name attached. Anyone with the link can view it until the link stops working after 90 days. The stored copy is removed during a later cleanup. You cannot remove it earlier, so do not share anything you want to keep private.
         </li>
         <li>
           <strong>Google Fonts.</strong> When a note uses a Google font, your browser asks Google for that font, as on any site that uses them.
@@ -90,7 +90,11 @@ function Docs() {
       </p>
 
       <p>
-        <strong>Send to Lino:</strong> drag this link to your bookmarks bar, then click it on any page to add that page to your board: <a href={bookmarklet(location.origin)} className="font-medium underline">Send to Lino</a>
+        <strong>Send to Lino:</strong> drag this link to your bookmarks bar, then click it on any page to add that page to your board: <a
+          ref={(anchor) => setBookmarkletHref(anchor, location.origin)}
+          onClick={(event) => event.preventDefault()}
+          className="font-medium underline"
+        >Send to Lino</a>
       </p>
 
       <H2>2. Build a palette</H2>
@@ -131,7 +135,7 @@ function Docs() {
         </li>
         <li>
           <strong>Save to a file:</strong> a <code>.lino.json</code> file keeps everything. In Chrome and Edge, <strong>Open…</strong>, <strong>Save</strong> (<code>Ctrl+S</code>) and <strong>Save as…</strong> work on a file on your disk, and a dot next to the board name means changes not yet saved to it. In other browsers, <strong>Export</strong> downloads the file and <strong>Import</strong> reads it back.{' '}
-          <strong>Download PNG</strong> gives an image of the whole board. Read the <A href="https://github.com/sebbjf/lino/blob/main/docs/file-format.md">board file format</A> on GitHub.
+          <strong>Download PNG</strong> gives an image of the whole board, or of the selection from the right-click menu. Read the <A href="https://github.com/sebbjf/lino/blob/main/docs/file-format.md">board file format</A> on GitHub.
         </li>
         <li>
           <strong>Offline:</strong> install the board from your browser's menu and it opens without a connection. Offline, a pasted link is added without a preview, and sharing waits until you are back online. The installed app opens <code>.lino.json</code> files you double-click.

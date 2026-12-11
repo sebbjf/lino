@@ -1,11 +1,15 @@
-import { beforeEach, expect, test, vi } from 'vitest'
-import { useBoard } from './store.ts'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { startTextEdit, useBoard } from './store.ts'
 
 const at = { x: 0, y: 0 }
 const board = () => useBoard.getState()
 const ids = () => board().elements.map((e) => e.id)
 
-beforeEach(() => useBoard.setState({ elements: [], past: [], future: [], selectedIds: [] }))
+beforeEach(() => useBoard.setState({
+  elements: [], past: [], future: [], selectedIds: [], readOnly: false, board: {}, colorMeta: {},
+  view: { x: 0, y: 0, zoom: 1 },
+}))
+afterEach(() => vi.unstubAllGlobals())
 
 test('undo and redo discrete actions', () => {
   board().add({ type: 'note', text: 'a', w: 10, h: 10 }, at)
@@ -40,6 +44,85 @@ test('a gesture that changed nothing leaves no empty undo step', () => {
   board().checkpoint()
   board().undo()
   expect(ids()).toEqual([]) // undid the add, not an empty step
+})
+
+test('a bare checkpoint after undo preserves redo', () => {
+  const id = board().add({ type: 'note', text: '', w: 10, h: 10 }, at)
+  board().undo()
+  board().checkpoint()
+  board().redo()
+  expect(ids()).toEqual([id])
+})
+
+test.each([
+  { name: 'update', edit: (id: string, value: number) => board().update(id, { rotation: value }) },
+  { name: 'moveMany', edit: (id: string, value: number) => board().moveMany({ [id]: { x: value - 5, y: -5 } }) },
+  { name: 'restyle', edit: (id: string, value: number) => board().restyle([id], { opacity: 1 - value / 10 }) },
+])('$name only clears redo when a checkpointed edit changes an element', ({ edit }) => {
+  const id = board().add({ type: 'note', text: '', w: 10, h: 10, opacity: 1 }, at)
+  const before = board().elements
+  board().checkpoint()
+  edit(id, 1)
+  board().undo()
+  board().checkpoint()
+  edit(id, 0)
+  expect(board().future).toHaveLength(1)
+  edit(id, 2)
+  expect(board().future).toHaveLength(0)
+  board().undo()
+  expect(board().elements).toBe(before)
+})
+
+test('background updates preserve redo even after a checkpoint', () => {
+  const link = board().add({
+    type: 'link', url: 'https://example.com', status: 'loading', title: null,
+    image: null, fonts: [], colors: [], missing: [], w: 10, h: 10,
+  }, at)
+  const image = board().add({ type: 'image', src: '', w: 10, h: 10 }, at)
+  const note = board().add({ type: 'note', text: '', w: 10, h: 10 }, at)
+  board().remove([image])
+  board().undo()
+  board().checkpoint()
+  board().update(link, { status: 'ok', title: 'Preview' })
+  board().update(image, { colors: ['#ff0000'] })
+  board().update(note, { h: 20 })
+  expect(board().elements).toMatchObject([{ title: 'Preview' }, { colors: ['#ff0000'] }, { h: 20 }])
+  board().redo()
+  expect(ids()).toEqual([link, note])
+})
+
+test('read-only boards reject content and history edits', () => {
+  const a = board().add({ type: 'note', text: 'a', w: 10, h: 10 }, at)
+  const b = board().add({ type: 'note', text: 'b', w: 10, h: 10 }, { x: 20, y: 20 })
+  board().setColorMeta('#000000', { hidden: true })
+  board().setBoard({ bg: '#ffffff' })
+  board().undo()
+  useBoard.setState({ readOnly: true })
+  const before = board()
+  const step = vi.fn()
+
+  before.checkpoint()
+  before.step(step)
+  before.undo()
+  before.redo()
+  before.add({ type: 'note', text: '', w: 10, h: 10 }, at)
+  before.update(a, { text: 'changed' })
+  before.moveMany({ [a]: { x: 20, y: 20 } })
+  before.restyle([a], { opacity: 0.5 })
+  before.remove([a])
+  before.duplicate([a])
+  before.swatchRow(a, ['#ffffff'])
+  before.align([a, b], 'top')
+  before.distribute([a, b], 'x')
+  before.arrange([a, b], 'row')
+  before.reorder(a, 'front')
+  before.replaceBoard([], {})
+  before.setColorMeta('#000000', { name: 'changed' })
+  before.restoreHiddenColors()
+  before.setBoard({ bg: '#ff0000' })
+
+  expect(step).not.toHaveBeenCalled()
+  expect(board()).toBe(before)
 })
 
 test('a new action clears redo, and undo drops a deleted selection', () => {
@@ -135,14 +218,44 @@ test('fan stacks the hand left to right within the same layers', () => {
   expect(els[4].type).toBe('color') // untouched element keeps its layer
 })
 
-test('adding twice without a position does not stack the second exactly on the first', () => {
-  vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600 }) // node has no window; add() centers on the viewport
-  const el = { type: 'color', hex: '#000000', w: 10, h: 10 } as const
-  board().add(el)
-  board().add(el)
-  const [a, b] = board().elements
-  expect([b.x - a.x, b.y - a.y]).toEqual([24, 24])
-  vi.unstubAllGlobals()
+const swatch = { type: 'color', hex: '#000000', w: 40, h: 40 } as const
+
+test('an empty board places a new element at the viewport center in world coordinates', () => {
+  vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600 })
+  board().setView({ x: 100, y: -100, zoom: 2 })
+  board().add(swatch)
+  expect(board().elements[0]).toMatchObject({ x: 130, y: 180 })
+})
+
+test('an occupied center places the next element at the nearest free spot with a gap', () => {
+  vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600 })
+  board().add(swatch)
+  board().add(swatch)
+  expect(board().elements[1]).toMatchObject({ x: 380, y: 232 })
+
+  board().add(swatch, { x: 400, y: 300 })
+  expect(board().elements[2]).toMatchObject({ x: 380, y: 280 })
+})
+
+test('placement stays fully in view when the nearest side has too little space', () => {
+  vi.stubGlobal('window', { innerWidth: 200, innerHeight: 100 })
+  board().add(swatch)
+  board().add(swatch)
+  expect(board().elements[1]).toMatchObject({ x: 32, y: 30 })
+})
+
+test('a full viewport falls back to the original diagonal offset', () => {
+  vi.stubGlobal('window', { innerWidth: 40, innerHeight: 40 })
+  board().add(swatch)
+  board().add(swatch)
+  expect(board().elements[1]).toMatchObject({ x: 24, y: 24 })
+})
+
+test('a frame underneath leaves the viewport center free', () => {
+  vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600 })
+  board().add({ type: 'frame', title: '', w: 40, h: 40 })
+  board().add(swatch)
+  expect(board().elements[1]).toMatchObject({ x: 380, y: 280 })
 })
 
 test('swatchRow lays swatches under an element, as wide as it, in one undo step', () => {
@@ -229,4 +342,25 @@ test('board style changes of different fields are separate steps, and undoing an
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('an unchanged text session preserves redo and typing undoes as one step', () => {
+  const id = board().add({ type: 'note', text: 'Before', w: 10, h: 10 }, at)
+  board().checkpoint()
+  board().update(id, { text: 'Redo' })
+  board().undo()
+
+  startTextEdit(id)
+  board().redo()
+  expect(board().elements[0]).toMatchObject({ text: 'Redo' })
+  board().undo()
+
+  const edit = startTextEdit(id)
+  edit('Before')
+  expect(board().future).toHaveLength(1)
+  edit('First change')
+  edit('Second change')
+  expect(board().future).toHaveLength(0)
+  board().undo()
+  expect(board().elements[0]).toMatchObject({ text: 'Before' })
 })

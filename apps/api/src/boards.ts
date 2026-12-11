@@ -9,7 +9,7 @@ import { boards } from './schema.ts'
 /** Where shared boards are kept. The app takes one so tests can use a Map. */
 export type BoardStore = {
   create: (data: unknown, bytes: number, expiresAt: Date) => Promise<string>
-  get: (id: string) => Promise<unknown | null>
+  get: (id: string) => Promise<{ data: unknown; expiresAt: Date } | null>
 }
 
 /** Thrown by create when the shared boards already fill the storage budget. */
@@ -51,10 +51,10 @@ export function pgBoards(url: string): BoardStore & { close: () => Promise<void>
     },
     async get(id) {
       const [row] = await db
-        .select({ data: boards.data })
+        .select({ data: boards.data, expiresAt: boards.expiresAt })
         .from(boards)
         .where(and(eq(boards.id, id), gt(boards.expiresAt, new Date())))
-      return row?.data ?? null
+      return row ?? null
     },
     close: () => sql.end(),
   }

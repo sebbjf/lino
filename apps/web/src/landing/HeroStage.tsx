@@ -17,6 +17,8 @@ export function Piece({ item, limits, delay, onFront, onSettle }: {
   const x = useMotionValue(item.x)
   const y = useMotionValue(item.y)
   const rot = useMotionValue(item.rotation)
+  // framer sets touch-action from `drag` (true = none, 'x' = pan-y): on narrow touch screens the stage is part of the page, so photos drag sideways only and vertical swipes scroll it
+  const scrolls = !useMedia('(min-width: 1024px), (pointer: fine)')
   useEffect(() => {
     const o = { type: 'spring', stiffness: 120, damping: 17 } as const
     const all = [animate(x, item.x, o), animate(y, item.y, o), animate(rot, item.rotation, o)]
@@ -32,7 +34,7 @@ export function Piece({ item, limits, delay, onFront, onSettle }: {
       animate={{ opacity: 1, scale: 1, transition: { delay, type: 'spring', stiffness: 260, damping: 18 } }}
       whileHover={{ scale: 1.02 }}
       whileDrag={{ scale: 1.07 }}
-      drag
+      drag={scrolls ? 'x' : true}
       dragConstraints={limits}
       dragElastic={0.18}
       dragTransition={{ power: 0.3, timeConstant: 260, bounceStiffness: 420, bounceDamping: 20 }}

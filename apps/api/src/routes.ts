@@ -128,6 +128,7 @@ function addBoardRoutes(app: FastifyInstance, boards: BoardStore | undefined, is
     const board = await boards.get(req.params.id)
     if (!board) return reply.code(404).send({ error: 'This board does not exist or has expired.' })
     // snapshots never change
-    return reply.header('cache-control', 'public, max-age=86400, immutable').send(board)
+    const maxAge = Math.min(86400, Math.max(0, Math.floor((board.expiresAt.getTime() - Date.now()) / 1000)))
+    return reply.header('cache-control', 'public, max-age=' + maxAge + ', immutable').send(board.data)
   })
 }

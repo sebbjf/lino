@@ -21,7 +21,8 @@ export function movingSet<T extends Movable>(ids: string[], els: T[]): T[] {
   const free = (e: T) => !e.locked && !(e.groupId && frozen.has(e.groupId))
   const moved = new Set(els.filter((e) => ids.includes(e.id) && free(e)).map((e) => e.id))
   for (const f of els) if (f.type === 'frame' && moved.has(f.id)) for (const o of frameContents(f, els)) if (free(o)) moved.add(o.id)
-  return els.filter((e) => moved.has(e.id))
+  const groups = new Set(els.flatMap((e) => (moved.has(e.id) && e.groupId ? [e.groupId] : [])))
+  return els.filter((e) => moved.has(e.id) || (e.groupId && groups.has(e.groupId)))
 }
 
 /** The box of a frame that wraps `boxes` with padding on every side. */

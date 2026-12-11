@@ -81,8 +81,31 @@ test.each(['picker', 'launch'])('%s switches to an already linked board without 
   expect(board().boards).toHaveLength(2)
   expect(board().elements[0]).toMatchObject({ text: 'Browser copy' })
   expect(currentLink()).toBe(entry)
-  expect(picked.handle.getFile).not.toHaveBeenCalled()
   expect(openPicker).toHaveBeenCalledTimes(source === 'picker' ? 1 : 0)
+})
+
+test('opening a linked file that changed on disk loads it as one undo step', async () => {
+  const { handle } = disk('board.lino.json', 20)
+  useBoard.setState({ elements: [{ ...note, text: 'Browser copy' }], fileLinks: { local: { handle, lastModified: 10, dirty: false } } })
+
+  await openBoardFromDisk(handle)
+
+  expect(board().elements[0]).toMatchObject({ text: 'Before' })
+  expect(currentLink()).toEqual({ handle, lastModified: 20, dirty: false })
+  board().undo()
+  expect(board().elements[0]).toMatchObject({ text: 'Browser copy' })
+})
+
+test('opening a linked file that changed on disk keeps unsaved changes and says so', async () => {
+  const { handle } = disk('board.lino.json', 20)
+  useBoard.setState({ elements: [{ ...note, text: 'Unsaved' }] })
+  const entry = link(handle)
+
+  await openBoardFromDisk(handle)
+
+  expect(board().elements[0]).toMatchObject({ text: 'Unsaved' })
+  expect(currentLink()).toBe(entry)
+  expect(board().notice).toContain('unsaved changes')
 })
 
 test('Open preserves the link of an empty board by opening a new board', async () => {

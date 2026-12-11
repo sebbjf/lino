@@ -4,7 +4,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { available, commands, iconOf } from '../board/commands.ts'
 
 // Same commands as the command menu and the toolbars, picked by id: nothing is defined twice.
-const ON_ELEMENTS = ['duplicate', 'forward', 'backward', 'group', 'ungroup', 'lock', 'frame-selection', 'swatches', 'delete']
+const ON_ELEMENTS = ['edit', 'duplicate', 'forward', 'backward', 'group', 'ungroup', 'lock', 'frame-selection', 'swatches', 'png', 'copy-png', 'delete']
 const ON_BOARD = ['add-note', 'add-heading', 'add-frame', 'add-color', 'add-image', 'select-all', 'undo', 'redo', 'fit']
 
 export type MenuAt = { x: number; y: number; /** the same spot in board coordinates */ board: { x: number; y: number }; onElement: boolean }
@@ -12,6 +12,7 @@ export type MenuAt = { x: number; y: number; /** the same spot in board coordina
 /** Right click on the board: what you can do with the selection, or what you can add here. */
 export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  const opener = useRef(document.activeElement)
   const [pos, setPos] = useState({ x: at.x, y: at.y })
   const ids = at.onElement ? ON_ELEMENTS : ON_BOARD
   const items = available(commands.filter((c) => ids.includes(c.id))).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
@@ -22,6 +23,15 @@ export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }
     setPos({ x: Math.max(8, Math.min(at.x, innerWidth - r.width - 8)), y: Math.max(8, Math.min(at.y, innerHeight - r.height - 8)) })
     ref.current!.querySelector<HTMLButtonElement>('button')?.focus()
   }, [at])
+
+  // on close, give focus back to what had it, unless a command (or a click) already put it somewhere on purpose
+  useEffect(
+    () => () => {
+      const back = opener.current
+      if ((!document.activeElement || document.activeElement === document.body) && back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true })
+    },
+    [],
+  )
 
   useEffect(() => {
     const away = (e: Event) => !ref.current?.contains(e.target as Node) && onClose()

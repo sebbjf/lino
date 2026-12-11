@@ -1,14 +1,14 @@
 import {
   AlignEndHorizontalIcon, AlignEndVerticalIcon, AlignHorizontalCenterIcon, AlignHorizontalSpaceBetweenIcon, AlignStartHorizontalIcon, AlignStartVerticalIcon, AlignVerticalCenterIcon,
   AlignVerticalSpaceBetweenIcon, ArtboardToolIcon, ColorsIcon, Copy01Icon, Delete02Icon, FileExportIcon, FileImportIcon, FitToScreenIcon, FolderUploadIcon, FrameIcon, GroupItemsIcon, Heading01Icon, Image01Icon,
-  Layers01Icon, LayerBringForwardIcon, LockIcon, Maximize01Icon, LayerSendBackwardIcon, MinusSignIcon, PaintBoardIcon, PlusSignIcon, RedoIcon, StickyNote01Icon, UndoIcon,
+  Layers01Icon, LayerBringForwardIcon, LockIcon, Maximize01Icon, LayerSendBackwardIcon, MinusSignIcon, PaintBoardIcon, PencilEdit01Icon, PlusSignIcon, RedoIcon, StickyNote01Icon, UndoIcon,
 } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { importBoardFile } from '../data/boardFile.ts'
 import { openBoardFromDisk, saveBoardFile, supportsDiskFiles } from '../data/boardDisk.ts'
 import { LAYOUTS, type Layout } from './geometry.ts'
 import { addImages, imageColors } from '../data/image.ts'
-import { downloadPng } from '../data/png.ts'
+import { copyPng, downloadPng, supportsPngClipboard } from '../data/png.ts'
 import { useSettings } from './settings.ts'
 import { switchBoard } from '../data/storage.ts'
 import { duplicate, frameSelection, group, remove, reorder, rotateStep, toggleLock, ungroup } from './selection.ts'
@@ -22,6 +22,7 @@ type State = ReturnType<typeof useBoard.getState>
 export type Command = {
   id: string
   label: string
+  selectionLabel?: string
   /** extra words the search matches, e.g. "sticky" for a note */
   keywords?: string
   /** shown as a hint, written like the toolbar's ("Ctrl+Z") */
@@ -65,6 +66,7 @@ const inGroup = (group: string, list: Command[]): Command[] => list.map((c) => (
 export const selectedKind = (s: State) => (s.selectedIds.length === 1 ? s.elements.find((e) => e.id === s.selectedIds[0])?.type : undefined)
 const isFrame = (s: State) => selectedKind(s) === 'frame'
 const isImage = (s: State) => selectedKind(s) === 'image'
+const canEdit = (s: State) => ['note', 'frame', 'color'].includes(selectedKind(s) ?? '') && !s.elements.find((e) => e.id === s.selectedIds[0])?.locked
 
 function pickJson() {
   const input = document.createElement('input')
@@ -98,13 +100,15 @@ export const commands: Command[] = [
     { id: 'add-note', label: 'Add note', keywords: 'sticky text create new', edit: true, run: (at) => board().add({ type: 'note', text: '', ...SIZE.note }, at) },
     { id: 'add-heading', label: 'Add heading', keywords: 'title text create new', edit: true, run: (at) => board().add({ type: 'note', text: '', ...SIZE.heading, heading: true, bold: true }, at) },
     { id: 'add-frame', label: 'Add frame', keywords: 'artboard section create new', edit: true, run: (at) => board().add({ type: 'frame', title: '', ...SIZE.frame }, at) },
-    { id: 'add-color', label: 'Add color', keywords: 'swatch create new', edit: true, run: (at) => board().add({ type: 'color', hex: DEFAULT_SWATCH, ...SIZE.color }, at) },
+    { id: 'add-color', label: 'Add color', keywords: 'swatch create new', edit: true, run: (at) => board().setOpenId(board().add({ type: 'color', hex: DEFAULT_SWATCH, ...SIZE.color }, at)) },
     { id: 'add-image', label: 'Add image', keywords: 'upload picture photo create new', edit: true, run: () => pickFiles(false) },
     { id: 'import-folder', label: 'Import folder', keywords: 'images directory upload', edit: true, run: () => pickFiles(true) },
   ]),
   { id: 'undo', label: 'Undo', shortcut: 'Ctrl+Z', edit: true, when: hasUndo, run: () => board().undo() },
   { id: 'redo', label: 'Redo', shortcut: 'Ctrl+Shift+Z', edit: true, when: (s) => s.future.length > 0, run: () => board().redo() },
   { id: 'select-all', label: 'Select all', shortcut: 'Ctrl+A', edit: true, when: (s) => s.elements.length > 0, run: () => board().selectMany(board().elements.map((e) => e.id)) },
+  // the way in without a double tap or Enter (images crop from the style menu, links open from their address)
+  { id: 'edit', label: 'Edit', shortcut: 'Enter', keywords: 'text title rename change color', edit: true, when: canEdit, run: () => board().setOpenId(ids()[0]) },
   { id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', edit: true, when: sel(1), run: () => duplicate(ids()) },
   { id: 'delete', label: 'Delete', shortcut: 'Delete', keywords: 'remove', edit: true, when: sel(1), run: () => remove(ids()) },
   { id: 'forward', label: 'Bring forward', shortcut: ']', keywords: 'layer order', edit: true, when: one, run: () => reorder(ids()[0], 'forward') },
@@ -182,7 +186,8 @@ export const commands: Command[] = [
   { id: 'save-as', label: 'Save as…', group: 'File', shortcut: 'Ctrl+Shift+S', edit: true, when: (s) => supportsDiskFiles && s.elements.length > 0, run: () => saveBoardFile(true) },
   { id: 'export', label: 'Export board', group: 'File', keywords: 'save download json', when: (s) => s.elements.length > 0 && (!supportsDiskFiles || s.readOnly), run: () => saveBoardFile() },
   { id: 'import', label: 'Import board…', group: 'File', keywords: 'open json', edit: true, when: () => !supportsDiskFiles, run: () => pickJson() },
-  { id: 'png', label: 'Download PNG', group: 'File', keywords: 'image export', when: (s) => s.elements.length > 0, run: downloadPng },
+  { id: 'png', label: 'Download PNG', selectionLabel: 'Download PNG of selection', group: 'File', keywords: 'image export', when: (s) => s.elements.length > 0, run: downloadPng },
+  { id: 'copy-png', label: 'Copy as PNG', selectionLabel: 'Copy selection as PNG', group: 'File', keywords: 'image clipboard', when: (s) => s.elements.length > 0 && supportsPngClipboard(), run: copyPng },
   { id: 'settings', label: 'Settings', group: 'File', keywords: 'preferences theme dark light', run: () => useSettings.setState({ open: true }) },
   ...inGroup('View', [
     { id: 'zoom-in', label: 'Zoom in', run: () => zoomTo(board().view.zoom * 1.25) },
@@ -196,7 +201,12 @@ export const commands: Command[] = [
 export const enabled = (c: Command, s: State) => !(c.edit && s.readOnly) && (c.when?.(s) ?? true)
 
 /** The commands that make sense on the board as it is now. */
-export const available = (list: Command[]) => list.filter((c) => enabled(c, board()))
+export function available(list: Command[]) {
+  const s = board()
+  return list.filter((c) => enabled(c, s)).map((c) =>
+    c.selectionLabel && s.selectedIds.length ? { ...c, label: c.selectionLabel } : c,
+  )
+}
 
 /** One registered command by id; the toolbar and the keys use this instead of redeclaring label, shortcut and action. */
 export const command = (id: string) => commands.find((c) => c.id === id)!
@@ -229,6 +239,7 @@ export function search(list: Command[], query: string) {
 export const groupOf = (c: Command) => c.group ?? 'Edit'
 
 const ICONS: Record<string, IconSvgElement> = {
+  edit: PencilEdit01Icon, png: Image01Icon, 'copy-png': Copy01Icon,
   open: FileImportIcon, import: FileImportIcon, save: FileExportIcon, 'save-as': FileExportIcon, export: FileExportIcon,
   'add-note': StickyNote01Icon, 'add-heading': Heading01Icon, 'add-frame': FrameIcon, 'add-color': PaintBoardIcon, 'add-image': Image01Icon, 'import-folder': FolderUploadIcon,
   undo: UndoIcon, redo: RedoIcon, duplicate: Copy01Icon, delete: Delete02Icon, forward: LayerBringForwardIcon, backward: LayerSendBackwardIcon,

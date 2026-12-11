@@ -3,9 +3,10 @@ import { useBoard, type BoardElement } from '../board/store.ts'
 import { loadFamily, noteFontStack, noteText as noteSizes, surface } from '../board/style.ts'
 import { CARD_PAD, isBare, noteInk } from './look.ts'
 
-type Props = { el: Extract<BoardElement, { type: 'note' }>; ink: string; editing: boolean; setEditing: (v: boolean) => void }
+type Props = { el: Extract<BoardElement, { type: 'note' }>; ink: string; editText: ((value: string) => void) | null; stopEditing: () => void }
 
-export function NoteBody({ el, ink, editing, setEditing }: Props) {
+export function NoteBody({ el, ink, editText, stopEditing }: Props) {
+  const editing = editText !== null
   const { update } = useBoard.getState()
   const readOnly = useBoard((s) => s.readOnly)
   const text = useRef<HTMLParagraphElement>(null)
@@ -53,12 +54,13 @@ export function NoteBody({ el, ink, editing, setEditing }: Props) {
         {editing && (
           <textarea
             autoFocus
+            onFocus={(e) => e.currentTarget.setSelectionRange(el.text.length, el.text.length)}
             aria-label="Note text"
             className="[grid-area:1/1] size-full resize-none select-text overflow-hidden bg-transparent outline-none [font:inherit] [text-align:inherit]"
             value={el.text}
             placeholder="Write something…"
-            onChange={(e) => update(el.id, { text: e.target.value })}
-            onBlur={() => setEditing(false)}
+            onChange={(e) => editText(e.target.value)}
+            onBlur={stopEditing}
             onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
             onPointerDown={(e) => e.stopPropagation()}
           />

@@ -38,14 +38,14 @@ Lino does that step. Paste a link and it reads the page's cover, fonts and color
 
 ## What you can do
 
-- **Collect**: paste or drop images, links (they become cards with cover, title, fonts and colors) or text (becomes a note).
+- **Collect**: paste or drop images, links (they become cards with cover, title, fonts and colors) or text (becomes a note). A pasted list of links adds up to 10 cards at once, and `#hex`, `rgb()` or `hsl()` adds a swatch.
 - **Extract**: the palette panel shows every color and font found. Rename, pin, hide or shuffle colors; preview the code before copying.
 - **Export**: CSS variables (with a custom prefix) or Tailwind v4 `@theme`, colors as hex or OKLCH.
 - **Pick colors**: eyedropper anywhere on screen (Chromium only) and color **harmonies** (complementary, analogous, triad) from any swatch.
 - **Arrange**: grid, masonry, row, column, circle, plus the playful **sunflower**, **fan**, **collage** and **mosaic** layouts. Snapping guides, align and distribute.
 - **Style**: corners, shadow, opacity, tape or pin decorations, mono/duotone image filters, note fonts (including the ones found on your links), and board themes (Paper, Kraft, Night, Blueprint).
 - **Many boards**: create as many as you like, rename and delete them from the name menu at the top left.
-- **Save and share**: autosave to IndexedDB, **Open / Save / Save as** a `.lino.json` file on disk (Chrome and Edge; export/import elsewhere), **PNG download** of the whole board, and a read-only **share link**. The file format is an [open spec](docs/file-format.md).
+- **Save and share**: autosave to IndexedDB, **Open / Save / Save as** a `.lino.json` file on disk (Chrome and Edge; export/import elsewhere), **PNG download or copy** of the board or a selection, and a read-only **share link**. The file format is an [open spec](docs/file-format.md).
 - **Offline**: install the board as an app; it opens and works without a connection, and opens double-clicked `.lino.json` files.
 
 <details>
@@ -65,9 +65,9 @@ With nothing selected, it styles the board: themes, background color, dots/grid/
 - In other browsers: **Export board** downloads the file (`Ctrl+S` does the same) and **Import board** reads one.
 - Opening a file (or dropping one on the canvas) fills an empty board in place, otherwise it becomes a new board so the one you had stays. Files are checked like shared boards: only http(s) links and `data:image` images, unknown fields dropped, unreadable items skipped and counted.
 
-**Offline app.** The board (`/board/`) installs as an app and is cached for offline use; a new version takes over on the next launch. Offline, a pasted link becomes a card with just its address, and sharing waits for a connection. Installed in Chrome or Edge, Lino opens a double-clicked `.lino.json` already linked to the file.
+**Offline app.** The board (`/board/`) installs as an app and is cached for offline use; a new version offers to reload, and takes over on the next launch otherwise. Offline, a pasted link becomes a card with just its address, and sharing waits for a connection. Installed in Chrome or Edge, Lino opens a double-clicked `.lino.json` already linked to the file.
 
-**Download PNG** renders the whole board (not just what is on screen) at 2× with the current theme. It is drawn on a canvas, not screenshotted, so selection outlines never show up.
+**Download PNG** renders the whole board (not just what is on screen) at 2× with the current theme. It is drawn on a canvas, not screenshotted, so selection outlines never show up. With a selection, the right-click menu exports only that; **Copy as PNG** puts the image on the clipboard.
 
 **Share** uploads a copy of the board and gives a read-only link (`/board/?s=<id>`). Later edits do not change it. The shared view can pan, zoom, open links and copy the palette, and never touches the viewer's own board.
 

@@ -21,11 +21,15 @@ function fallbackFamily(font: string) {
 }
 
 function uniqueNames() {
-  const used = new Map<string, number>()
+  const used = new Set<string>()
+  const nextSuffix = new Map<string, number>()
   return (name: string) => {
-    const n = (used.get(name) ?? 0) + 1
-    used.set(name, n)
-    return n === 1 ? name : `${name}-${n}`
+    let candidate = name
+    let suffix = nextSuffix.get(name) ?? 2
+    while (used.has(candidate)) candidate = `${name}-${suffix++}`
+    used.add(candidate)
+    nextSuffix.set(name, suffix)
+    return candidate
   }
 }
 

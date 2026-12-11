@@ -1,4 +1,4 @@
-import { capturePortable, openSnapshot, parseSnapshot, type Snapshot } from './snapshot.ts'
+import { capturePortable, captureSnapshot, MAX_TEXT, openSnapshot, parseSnapshot, type Snapshot } from './snapshot.ts'
 import { ConnectionNeeded, fetchApi, isOffline } from './apiConnection.ts'
 
 const API = import.meta.env.VITE_API_URL ?? '/api'
@@ -68,7 +68,11 @@ export async function fitSnapshot(snap: Snapshot, limit: number, shrink: (src: s
  */
 export async function shareBoard(shrink = false): Promise<{ url: string; expiresAt: string }> {
   if (isOffline()) throw new ConnectionNeeded(SHARE_OFFLINE)
-  let snap: Snapshot = await capturePortable() // the recipient's parse settles any link still loading
+  const current = captureSnapshot()
+  if (current.elements.some((e) => e.type === 'note' && e.text.length > MAX_TEXT && [...e.text].length > MAX_TEXT)) {
+    throw new Error('Notes must be 10,000 characters or fewer to share this board.')
+  }
+  let snap: Snapshot = await capturePortable(current) // the recipient's parse settles any link still loading
   // the host refuses bigger requests before the API sees them, so say why here
   if (size(snap) > MAX_SHARE_BYTES) {
     if (!shrink) throw new TooBig(size(snap))
@@ -82,7 +86,7 @@ export async function shareBoard(shrink = false): Promise<{ url: string; expires
 
 /** Opens a shared board read-only, fitted to the window. */
 export async function loadShared(id: string) {
-  // anyone can post to the API, so the snapshot is rebuilt field by field like an imported file
+  // The API validates note lengths before storing a shared board. Rebuild the fields as for an imported file.
   await openSnapshot(parseSnapshot(await call(`/boards/${encodeURIComponent(id)}`, 'Opening a shared board needs a connection.')), 'readonly')
 }
 

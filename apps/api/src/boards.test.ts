@@ -4,11 +4,11 @@ import { buildApp } from './routes.ts'
 import { StoreFullError, type BoardStore } from './boards.ts'
 
 function memoryStore(): BoardStore {
-  const rows = new Map<string, unknown>()
+  const rows = new Map<string, { data: unknown; expiresAt: Date }>()
   return {
-    async create(data) {
+    async create(data, _bytes, expiresAt) {
       const id = `board${rows.size}`.padEnd(12, 'x')
-      rows.set(id, data)
+      rows.set(id, { data, expiresAt })
       return id
     },
     get: async (id) => rows.get(id) ?? null,
@@ -41,6 +41,26 @@ test('share a board and read it back', async () => {
   const back = await app.inject({ method: 'GET', url: `/boards/${id}` })
   assert.equal(back.statusCode, 200)
   assert.deepEqual(back.json(), board)
+  assert.equal(back.headers['cache-control'], 'public, max-age=86400, immutable')
+})
+
+test('shares a link with an s host and accepts a loading link', async () => {
+  const app = buildApp({ boards: memoryStore() })
+  const link = { ...board.elements[2], url: 'https://stripe.com/' }
+  for (const status of ['ok', 'loading']) {
+    assert.equal((await share(app, { elements: [{ ...link, status }] })).statusCode, 201)
+  }
+  assert.equal((await share(app, { elements: [{ ...link, url: 'https:// bad.test/' }] })).statusCode, 400)
+})
+
+test('shared board cache lifetime rounds down to the remaining seconds', async (t) => {
+  t.mock.method(Date, 'now', () => 10_000)
+  const app = buildApp({ boards: {
+    create: async () => 'AAAAAAAAAAAA',
+    get: async () => ({ data: board, expiresAt: new Date(12_999) }),
+  } })
+  const res = await app.inject({ method: 'GET', url: '/boards/AAAAAAAAAAAA' })
+  assert.equal(res.headers['cache-control'], 'public, max-age=2, immutable')
 })
 
 test('unknown or malformed id is 404 or 400', async () => {

@@ -77,29 +77,78 @@ export function boardFonts(elements: BoardElement[]) {
 
 const toHex = (n: number) => n.toString(16).padStart(2, '0')
 
-/**
- * Most common colours in RGBA pixel data. Pixels go into 4-bit-per-channel buckets; each bucket
- * reports its average colour. Transparent pixels are skipped, and buckets too close to one already
- * picked are passed over so the result is not five shades of the same grey.
- */
+const MIN_OKLAB_DISTANCE = 0.07
+const MAX_NEUTRAL_CHROMA = 0.04 // warm and cool greys included
+const MIN_ACCENT_CHROMA = 0.08
+/** An accent's coverage counts every shade of its hue: in a photo no single shade of a red object covers much. */
+const MIN_ACCENT_SHARE = 0.05
+const SAME_HUE_COS = 0.9 // about 25 degrees either way
+const MIN_ACCENT_ALPHA = 4 * 255
+
+/** sRGB channel (0 to 1) to linear light. */
+export const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+
+/** sRGB channels (0 to 1) to OKLab (Björn Ottosson's matrices). */
+export function toOklab(red: number, green: number, blue: number) {
+  const r = linear(red), g = linear(green), b = linear(blue)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return {
+    L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  }
+}
+
+function tooClose(x: ReturnType<typeof toOklab>, y: ReturnType<typeof toOklab>) {
+  return (x.L - y.L) ** 2 + (x.a - y.a) ** 2 + (x.b - y.b) ** 2 < MIN_OKLAB_DISTANCE ** 2
+}
+
+/** Most common distinct colours from 4-bit RGB buckets, weighted by pixel alpha. */
 export function dominantColors(data: Uint8ClampedArray, n: number) {
-  const buckets = new Map<number, { r: number; g: number; b: number; count: number }>()
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 128) continue
+  if (n <= 0) return []
+  const buckets = new Map<number, { r: number; g: number; b: number; weight: number }>()
+  let totalWeight = 0
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    const alpha = data[i + 3]
+    if (!alpha) continue
     const key = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4)
-    const b = buckets.get(key) ?? { r: 0, g: 0, b: 0, count: 0 }
-    b.r += data[i]
-    b.g += data[i + 1]
-    b.b += data[i + 2]
-    b.count++
+    const b = buckets.get(key) ?? { r: 0, g: 0, b: 0, weight: 0 }
+    b.r += data[i] * alpha
+    b.g += data[i + 1] * alpha
+    b.b += data[i + 2] * alpha
+    b.weight += alpha
+    totalWeight += alpha
     buckets.set(key, b)
   }
-  const picked: [number, number, number][] = []
-  for (const b of [...buckets.values()].sort((x, y) => y.count - x.count)) {
-    const c: [number, number, number] = [b.r / b.count, b.g / b.count, b.b / b.count].map(Math.round) as [number, number, number]
-    if (picked.some((p) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < 48)) continue
-    picked.push(c)
+  // Stable sorting preserves first appearance when coverage ties.
+  const candidates = [...buckets.values()].sort((x, y) => y.weight - x.weight).map((b, rank) => {
+    const r = Math.round(b.r / b.weight)
+    const g = Math.round(b.g / b.weight)
+    const blue = Math.round(b.b / b.weight)
+    const lab = toOklab(r / 255, g / 255, blue / 255)
+    return { hex: '#' + toHex(r) + toHex(g) + toHex(blue), lab, chroma: Math.hypot(lab.a, lab.b), weight: b.weight, rank }
+  })
+  const picked: typeof candidates = []
+  for (const candidate of candidates) {
+    if (picked.some((p) => tooClose(p.lab, candidate.lab))) continue
+    picked.push(candidate)
     if (picked.length === n) break
   }
-  return picked.map((c) => '#' + c.map(toHex).join(''))
+  if (picked.length && picked.every((p) => p.chroma <= MAX_NEUTRAL_CHROMA)) {
+    const retained = picked.slice(0, -1)
+    const vivid = candidates.filter((c) => c.chroma >= MIN_ACCENT_CHROMA)
+    const hueWeight = (c: (typeof candidates)[number]) =>
+      vivid.reduce((sum, o) => (o.lab.a * c.lab.a + o.lab.b * c.lab.b >= SAME_HUE_COS * o.chroma * c.chroma ? sum + o.weight : sum), 0)
+    const accent = vivid.find((c) =>
+      hueWeight(c) >= Math.max(MIN_ACCENT_ALPHA, totalWeight * MIN_ACCENT_SHARE) &&
+      retained.every((p) => !tooClose(p.lab, c.lab)),
+    )
+    if (accent) {
+      picked[picked.length - 1] = accent
+      picked.sort((x, y) => x.rank - y.rank)
+    }
+  }
+  return picked.map((c) => c.hex)
 }

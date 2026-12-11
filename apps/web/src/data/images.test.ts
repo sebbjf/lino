@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest'
-import { externalize, inline, isImageId, setBlobStore, sweepImages, type BlobStore } from './images.ts'
+import { externalize, inline, isImageId, resolveImage, setBlobStore, sweepImages, type BlobStore } from './images.ts'
 import { parseSnapshot, type Snapshot } from './snapshot.ts'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -59,4 +59,11 @@ test('a legacy board record migrates: data URLs become ids, and only local parsi
   expect(parseSnapshot(migrated, true).elements).toHaveLength(2)
   expect(parseSnapshot(JSON.parse(JSON.stringify(migrated))).elements).toHaveLength(1) // a file may not point into this browser's blobs
   expect(await inline(parseSnapshot(migrated, true))).toMatchObject({ elements: [{ src: PNG }, { image: GIF }] })
+})
+
+test('a missing blob rejects, and is looked up again next time', async () => {
+  const id = `img:${'a'.repeat(64)}`
+  await expect(resolveImage(id)).rejects.toThrow('Image missing.')
+  blobs.set(id, new Blob(['x'], { type: 'image/png' }))
+  expect(await resolveImage(id)).toMatch(/^blob:/)
 })

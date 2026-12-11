@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -18,8 +18,8 @@ function boardPwa(): Plugin[] {
   return [
     ...VitePWA({
       scope: boardScope,
-      registerType: 'autoUpdate',
-      // Manual registration without the plugin's autoUpdate activation overrides.
+      registerType: 'prompt',
+      // The board registers the worker and prompts for updates itself.
       injectRegister: false,
       includeManifestIcons: false,
       manifest: {
@@ -86,13 +86,11 @@ function boardPwa(): Plugin[] {
         async handler(error) {
           if (error) return
           const worker = await readFile(workerPath, 'utf8')
-          // Workbox adds a message-triggered activation path when skipWaiting is false.
+          // Workbox must keep its message handler without adding automatic activation.
           const messageHandler = /self\.addEventListener\("message",(\w+)=>\{\1\.data&&"SKIP_WAITING"===\1\.data\.type&&self\.skipWaiting\(\)\}\)[,;]/
-          const updated = worker.replace(messageHandler, '')
-          if (/\b(?:skipWaiting|clientsClaim)\s*\(/.test(updated)) {
-            this.error('The board service worker must wait for open tabs to close before activating.')
+          if (!messageHandler.test(worker) || /\b(?:skipWaiting|clientsClaim)\s*\(/.test(worker.replace(messageHandler, ''))) {
+            this.error('The board service worker must activate updates only on request.')
           }
-          if (updated !== worker) await writeFile(workerPath, updated)
         },
       },
     },

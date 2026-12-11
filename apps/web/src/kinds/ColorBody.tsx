@@ -42,6 +42,7 @@ type Props = { el: Color; root: RefObject<HTMLDivElement | null>; pickerOpen: bo
 export function ColorBody({ el, root, pickerOpen, setPickerOpen }: Props) {
   const { update, select, checkpoint } = useBoard.getState()
   const readOnly = useBoard((s) => s.readOnly)
+  if (readOnly) return <div className="size-full rounded-2xl shadow-soft" style={{ ...surface(el), background: el.hex }} />
   return (
     <div className="relative size-full rounded-2xl shadow-soft" style={{ ...surface(el), background: el.hex }}>
       <Popover

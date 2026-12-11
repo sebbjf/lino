@@ -14,7 +14,7 @@ import { LinkBody } from '../kinds/LinkBody.tsx'
 import { NoteBody } from '../kinds/NoteBody.tsx'
 import { useCrop } from '../kinds/useCrop.ts'
 import { targetOf } from '../board/selection.ts'
-import { justDropped, useBoard, type BoardElement } from '../board/store.ts'
+import { justDropped, startTextEdit, useBoard, type BoardElement } from '../board/store.ts'
 import { surface, textOn } from '../board/style.ts'
 
 /** Snap distance in screen pixels. */
@@ -32,7 +32,11 @@ const LABELS = { image: 'Image', note: 'Note', color: 'Color', link: 'Link', fra
 
 function label(el: BoardElement) {
   if (el.type === 'frame') return el.title ? `Frame: ${el.title}` : 'Frame'
-  if (el.type === 'note' && el.heading) return 'Heading'
+  if (el.type === 'note') {
+    const kind = el.heading ? 'Heading' : 'Note'
+    const text = [...el.text.trim().replace(/\s+/g, ' ')]
+    return text.length ? `${kind}: ${text.slice(0, 60).join('')}${text.length > 60 ? '…' : ''}` : kind
+  }
   if (el.type === 'color') return `Color ${el.hex}`
   if (el.type === 'link') return `Link: ${el.title ?? new URL(el.url).hostname}`
   return LABELS[el.type]
@@ -155,13 +159,15 @@ type Props = { el: BoardElement; selected: boolean; solo: boolean; zoom: number 
 
 /** One element on the board: position, selection, drag, resize/rotate, keys and focus. What it shows is its kind's body (kinds/*Body.tsx). */
 export const ElementView = memo(function ElementView({ el, selected, solo, zoom }: Props) {
-  const { select, checkpoint, setCropId } = useBoard.getState()
+  const { select, checkpoint, setCropId, setOpenId } = useBoard.getState()
   const readOnly = useBoard((s) => s.readOnly)
   // the selection outline follows the board background's contrast color, so it shows on dark boards too
   const outline = useBoard((s) => (s.board.bg && textOn(s.board.bg)) || 'var(--color-primary)')
   // the ink of the board (frames and headings draw in it, not on a card)
   const ink = useBoard((s) => (s.board.bg && textOn(s.board.bg)) || 'var(--foreground)')
-  const [editing, setEditing] = useState(() => startsEditing(el, selected))
+  const [editText, setEditText] = useState(() => startsEditing(el, selected) ? startTextEdit(el.id) : null)
+  const editing = editText !== null
+  const stopEditing = () => setEditText(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const crop = useCrop(el, root)
@@ -177,8 +183,7 @@ export const ElementView = memo(function ElementView({ el, selected, solo, zoom 
       case 'crop':
         return setCropId(el.id)
       case 'edit':
-        checkpoint()
-        return setEditing(true)
+        return setEditText((current: typeof editText) => current ?? startTextEdit(el.id))
       case 'picker':
         checkpoint()
         return setPickerOpen(true)
@@ -186,6 +191,13 @@ export const ElementView = memo(function ElementView({ el, selected, solo, zoom 
         window.open(action.url, '_blank', 'noopener,noreferrer')
     }
   }
+
+  const asked = useBoard((s) => s.openId === el.id)
+  useEffect(() => {
+    if (!asked) return
+    setOpenId(null)
+    open()
+  }, [asked])
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     // React bubbles events from portals (the colour popover) through here; ignore those
@@ -244,9 +256,9 @@ export const ElementView = memo(function ElementView({ el, selected, solo, zoom 
       onKeyDown={onKeyDown}
       onFocus={onFocus}
     >
-      {el.type === 'frame' && <FrameBody el={el} zoom={zoom} ink={ink} editing={editing} setEditing={setEditing} />}
+      {el.type === 'frame' && <FrameBody el={el} zoom={zoom} ink={ink} editText={editText} stopEditing={stopEditing} />}
       {el.type === 'image' && <ImageBody el={el} zoom={zoom} crop={crop} />}
-      {el.type === 'note' && <NoteBody el={el} ink={ink} editing={editing} setEditing={setEditing} />}
+      {el.type === 'note' && <NoteBody el={el} ink={ink} editText={editText} stopEditing={stopEditing} />}
       {el.type === 'color' && <ColorBody el={el} root={root} pickerOpen={pickerOpen} setPickerOpen={setPickerOpen} />}
       {el.type === 'link' && <LinkBody el={el} />}
 

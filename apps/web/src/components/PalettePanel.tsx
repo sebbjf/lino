@@ -1,14 +1,17 @@
 import { Cancel01Icon, Copy01Icon, PinIcon, PinOffIcon, SwatchIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { download } from '../data/boardFile.ts'
+import { copyText } from '../data/copy.ts'
 import { toAse } from '../palette/ase.ts'
 import { contrastPairs } from '../palette/contrast.ts'
 import { boardFonts, buildPalette, shuffledOrder } from '../palette/colors.ts'
 import { EXPORT_FORMATS, exportTheme, slug, type ExportFormat } from '../palette/export.ts'
+import { colorsOf } from '../kinds/index.ts'
 import { useBoard } from '../board/store.ts'
 
 const LABEL: Record<ExportFormat, string> = { css: 'CSS', tailwind: 'Tailwind', tokens: 'Tokens' }
@@ -16,11 +19,17 @@ const LABEL: Record<ExportFormat, string> = { css: 'CSS', tailwind: 'Tailwind', 
 const PAIRS_SHOWN = 8
 
 export function PalettePanel({ onClose }: { onClose: () => void }) {
-  const elements = useBoard((s) => s.elements)
+  // buildPalette reads only colorsOf(el) of every element and colorMeta; boardFonts only the fonts of links.
+  // These shallow-compared lists keep the palette from recomputing on drags and note typing.
+  const colorList = useBoard(useShallow((s) => s.elements.flatMap(colorsOf)))
+  const fontList = useBoard(useShallow((s) => s.elements.flatMap((e) => (e.type === 'link' ? e.fonts : []))))
   const colorMeta = useBoard((s) => s.colorMeta)
+  const readOnly = useBoard((s) => s.readOnly)
   const { setColorMeta, restoreHiddenColors, notify, step } = useBoard.getState()
-  const { colors, hidden } = useMemo(() => buildPalette(elements, colorMeta), [elements, colorMeta])
-  const fonts = useMemo(() => boardFonts(elements), [elements])
+  /* eslint-disable react-hooks/exhaustive-deps -- colorList and fontList are the elements' only inputs */
+  const { colors, hidden } = useMemo(() => buildPalette(useBoard.getState().elements, colorMeta), [colorList, colorMeta])
+  const fonts = useMemo(() => boardFonts(useBoard.getState().elements), [fontList])
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   const prefs = useBoard((s) => s.exportPrefs)
   const { setExportPrefs } = useBoard.getState()
@@ -33,12 +42,8 @@ export function PalettePanel({ onClose }: { onClose: () => void }) {
     download(new Blob([toAse(colors) as BlobPart], { type: 'application/octet-stream' }), `${slug(boardName, 'palette')}.ase`)
     notify('Swatches downloaded as .ase.')
   }
-  const code = exportTheme(format, colors, fonts, prefs)
-  const copy = () =>
-    navigator.clipboard.writeText(code).then(
-      () => notify(`${LABEL[format]} copied.`),
-      () => notify('Could not copy to the clipboard.'),
-    )
+  const code = useMemo(() => exportTheme(format, colors, fonts, prefs), [format, colors, fonts, prefs])
+  const copy = () => copyText(code, LABEL[format])
 
   return (
     <aside
@@ -74,38 +79,51 @@ export function PalettePanel({ onClose }: { onClose: () => void }) {
                 <Input
                   aria-label={`Name for ${c.hex}`}
                   className="h-7 border-transparent bg-transparent px-1.5 shadow-none hover:border-border"
+                  readOnly={readOnly}
                   value={colorMeta[c.hex]?.name ?? ''}
                   placeholder={c.name}
                   spellCheck={false}
                   onChange={(e) => setColorMeta(c.hex, { name: e.target.value })}
                 />
-                <span className="px-1.5 font-mono text-xs text-muted-foreground">{c.hex}</span>
+                <button
+                  type="button"
+                  aria-label={`Copy ${c.hex}`}
+                  title="Copy"
+                  className="self-start rounded px-1.5 font-mono text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => copyText(c.hex)}
+                >
+                  {c.hex}
+                </button>
               </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={c.pinned ? `Unpin ${c.name}` : `Pin ${c.name}`}
-                aria-pressed={c.pinned}
-                title={c.pinned ? 'Unpin' : 'Pin: keep it even if the swatch is deleted'}
-                onClick={() => setColorMeta(c.hex, { pinned: !c.pinned })}
-              >
-                <HugeiconsIcon icon={c.pinned ? PinOffIcon : PinIcon} strokeWidth={1.8} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove ${c.name} from palette`}
-                title="Remove from palette"
-                onClick={() => setColorMeta(c.hex, { hidden: true, pinned: false })}
-              >
-                <HugeiconsIcon icon={Cancel01Icon} strokeWidth={1.8} />
-              </Button>
+              {!readOnly && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={c.pinned ? `Unpin ${c.name}` : `Pin ${c.name}`}
+                    aria-pressed={c.pinned}
+                    title={c.pinned ? 'Unpin' : 'Pin: keep it even if the swatch is deleted'}
+                    onClick={() => setColorMeta(c.hex, { pinned: !c.pinned })}
+                  >
+                    <HugeiconsIcon icon={c.pinned ? PinOffIcon : PinIcon} strokeWidth={1.8} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Remove ${c.name} from palette`}
+                    title="Remove from palette"
+                    onClick={() => setColorMeta(c.hex, { hidden: true, pinned: false })}
+                  >
+                    <HugeiconsIcon icon={Cancel01Icon} strokeWidth={1.8} />
+                  </Button>
+                </>
+              )}
             </li>
           ))}
         </ul>
       )}
 
-      {colors.length > 1 && (
+      {!readOnly && colors.length > 1 && (
         <Button
           variant="ghost"
           size="sm"
@@ -121,7 +139,7 @@ export function PalettePanel({ onClose }: { onClose: () => void }) {
         </Button>
       )}
 
-      {hidden.length > 0 && (
+      {!readOnly && hidden.length > 0 && (
         <Button variant="link" size="sm" className="self-start px-0" onClick={restoreHiddenColors}>
           Restore {hidden.length} removed {hidden.length === 1 ? 'color' : 'colors'}
         </Button>

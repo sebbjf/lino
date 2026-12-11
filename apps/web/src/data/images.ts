@@ -97,14 +97,17 @@ export function resolveImage(src: string): Promise<string> {
   return url
 }
 
-/** The drawable URL of an element's picture (undefined until its blob is read). */
-export function useImageSrc(src: string | null | undefined) {
-  const [loaded, setLoaded] = useState<{ src: string; url: string }>()
+/** The drawable URL of an element's picture (undefined until its blob is read), and whether the blob is missing. */
+export function useImage(src: string | null | undefined) {
+  const [loaded, setLoaded] = useState<{ src: string; url?: string }>()
   useEffect(() => {
     if (!src || !isImageId(src)) return
     let live = true
-    resolveImage(src).then((url) => live && setLoaded({ src, url }), () => {})
+    resolveImage(src).then((url) => live && setLoaded({ src, url }), () => live && setLoaded({ src }))
     return () => void (live = false)
   }, [src])
-  return src && !isImageId(src) ? src : loaded && loaded.src === src ? loaded.url : undefined
+  const mine = loaded?.src === src ? loaded : undefined
+  return { url: src && !isImageId(src) ? src : mine?.url, failed: !!mine && !mine.url }
 }
+
+export const useImageSrc = (src: string | null | undefined) => useImage(src).url

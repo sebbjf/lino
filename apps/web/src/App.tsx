@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { BoardsMenu } from './components/BoardsMenu.tsx'
 import { CommandMenu } from './components/CommandMenu.tsx'
 import { Canvas } from './components/Canvas.tsx'
 import { SettingsMenu } from './components/SettingsMenu.tsx'
 import { PalettePanel } from './components/PalettePanel.tsx'
-import { runCommand, SIZE } from './board/commands.ts'
+import { available, command, runCommand, SIZE } from './board/commands.ts'
 import { addImages } from './data/image.ts'
 import { boardKey } from './board/keys.ts'
-import { addLink } from './board/link.ts'
+import { addLink, addLinks } from './board/link.ts'
 import { pasteAction } from './board/paste.ts'
 import { captureSnapshot } from './data/snapshot.ts'
 import { nudge } from './board/selection.ts'
@@ -25,7 +26,7 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [commandsOpen, setCommandsOpen] = useState(false)
 
-  // paste images onto the board, a URL as a link card, or plain text as a note
+  // paste images onto the board, URLs as link cards, or plain text as a note
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const t = e.target as HTMLElement
@@ -41,6 +42,9 @@ export function App() {
           break
         case 'link':
           addLink(action.url)
+          break
+        case 'links':
+          addLinks(action.urls, action.omitted)
           break
         case 'note':
           useBoard.getState().add({ ...action, ...SIZE.pastedText })
@@ -104,7 +108,7 @@ export function App() {
           <SettingsMenu />
         </div>
         <ReadOnlyBanner readOnly={readOnly} empty={empty} />
-        {empty && <EmptyBoard readOnly={readOnly} />}
+        {empty && !readOnly && <EmptyBoard />}
         {/* above the popovers (z-50): some notices come from inside one */}
         <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-32 z-[60] flex justify-center">
           {notice && <p className="max-w-md rounded-2xl bg-foreground px-4 py-2 text-center text-sm text-background shadow-lg">{notice}</p>}
@@ -152,21 +156,23 @@ function ReadOnlyBanner({ readOnly, empty }: { readOnly: boolean; empty: boolean
   )
 }
 
-function EmptyBoard({ readOnly }: { readOnly: boolean }) {
+const emptyBoardCommands = ['add-image', 'add-note', 'add-color', 'open', 'import'].map(command)
+
+function EmptyBoard() {
   // on a custom background the empty-state text follows its contrast color, like the dots
   const ink = useBoard((s) => (s.board.bg && textOn(s.board.bg)) || undefined)
-  return readOnly ? (
-    <div className="pointer-events-none fixed inset-0 grid place-items-center px-4 text-center">
-      <div>
-        <p className="text-4xl font-semibold tracking-[-0.04em] text-foreground">This board could not be opened</p>
-        <p className="mt-2 text-sm text-muted-foreground">Shared links stop working after 90 days. Check the link, or try again in a moment.</p>
-      </div>
-    </div>
-  ) : (
-    <div className="pointer-events-none fixed inset-0 grid place-items-center px-4 text-center">
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-16 bottom-28 grid place-items-center px-4 text-center">
       <div style={{ color: ink }}>
         <p className={`text-4xl font-semibold tracking-[-0.04em] ${ink ? '' : 'text-foreground'}`}>Start with a reference</p>
-        <p className={`mt-2 text-sm ${ink ? 'opacity-75' : 'text-muted-foreground'}`}>Drop or paste images or links, or add a note or a color.</p>
+        <p className={`mt-2 text-sm ${ink ? 'opacity-75' : 'text-muted-foreground'}`}>Drop or paste images or links.</p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          {available(emptyBoardCommands).map(({ id, label }) => (
+            <Button key={id} type="button" variant="secondary" className="pointer-events-auto" onClick={() => runCommand(id)}>
+              {label}
+            </Button>
+          ))}
+        </div>
       </div>
     </div>
   )
